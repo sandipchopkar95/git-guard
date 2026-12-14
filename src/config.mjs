@@ -18,11 +18,14 @@ export const DEFAULTS = {
     afterMergeCommand: '',
     agentFiles: ['AGENTS.md', 'CLAUDE.md', '.github/copilot-instructions.md'],
     hooksDir: '.githooks',
+    owners: [],                     // reviewers of shared code, for `git-guard generate codeowners`
+    skip: [],                       // setup tasks the team decided not to use (see `git-guard setup`)
+    requireSetup: false,            // true: block pushes until the required setup tasks are done
 };
 
 /** The starting config written by `git-guard init`. */
 export const TEMPLATE = {
-    $comment: 'git-guard settings. Docs: README of @mrrsoft/git-guard. A path ending in / is a folder; * and ** are allowed.',
+    $comment: 'git-guard settings. Run `npx git-guard setup` and follow it to fill this in. A path ending in / is a folder; * and ** are allowed.',
     remote: 'origin',
     mainBranch: 'main',
     sharedPaths: [],
@@ -35,6 +38,8 @@ export const TEMPLATE = {
     info: { prePush: [], postMerge: [] },
     afterMergeCommand: '',
     agentFiles: DEFAULTS.agentFiles,
+    owners: [],
+    skip: [],
 };
 
 function fail(msg) {
@@ -64,7 +69,9 @@ export function normalizeConfig(raw = {}) {
     for (const key of ['remote', 'mainBranch', 'afterMergeCommand', 'hooksDir']) {
         if (typeof cfg[key] !== 'string') fail(`"${key}" must be a string`);
     }
-    for (const key of ['protectedBranches', 'sharedPaths', 'notShared', 'agentFiles']) stringList(cfg[key], key);
+    for (const key of ['protectedBranches', 'sharedPaths', 'notShared', 'agentFiles', 'owners', 'skip']) stringList(cfg[key], key);
+    if (typeof cfg.requireSetup !== 'boolean') fail('"requireSetup" must be true or false');
+    if (typeof cfg.blockCommitsOnProtected !== 'boolean') fail('"blockCommitsOnProtected" must be true or false');
     if (!BEHIND_MAIN_MODES.includes(cfg.behindMain)) fail(`"behindMain" must be one of ${BEHIND_MAIN_MODES.join(', ')}`);
     commandList(cfg.checks.preCommit, 'checks.preCommit');
     commandList(cfg.checks.prePush, 'checks.prePush');

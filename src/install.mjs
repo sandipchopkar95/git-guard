@@ -15,6 +15,7 @@ export const HOOKS = {
 };
 
 const BIN = fileURLToPath(new URL('../bin/git-guard.mjs', import.meta.url));
+const PKG_NAME = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).name;
 const slash = (p) => p.split(path.sep).join('/');
 
 function hookScript(name, binExpr, blocking) {
@@ -32,7 +33,10 @@ function hookScript(name, binExpr, blocking) {
 }
 
 export function install(root, cfg, { force = false } = {}) {
-    const rel = slash(path.relative(root, BIN));
+    // Prefer the stable node_modules/<name>/ path: with pnpm the real file sits in a versioned folder
+    // (node_modules/.pnpm/<name>@<version>/…), which would change the committed hooks on every upgrade.
+    const stable = path.join(root, 'node_modules', ...PKG_NAME.split('/'), 'bin', 'git-guard.mjs');
+    const rel = slash(path.relative(root, fs.existsSync(stable) ? stable : BIN));
     const inside = !rel.startsWith('..') && !path.isAbsolute(rel);
     // Inside the repo (node_modules): the same committed file works for everyone.
     // Outside (global install, local development): an absolute path that only works on this machine.
@@ -68,19 +72,4 @@ export function install(root, cfg, { force = false } = {}) {
         fs.writeFileSync(attrFile, `${attrs}${attrs && !attrs.endsWith('\n') ? '\n' : ''}${attrLine}\n`);
     }
     return { dir: hooksPath, hooks: Object.keys(HOOKS), portable: inside };
-}
-
-/** Problems with the installation, empty when all is well. */
-export function doctor(root, cfg) {
-    const problems = [];
-    const hooksPath = git(root, ['config', 'core.hooksPath']).out;
-    if (hooksPath !== slash(cfg.hooksDir)) problems.push(`core.hooksPath is "${hooksPath || '(not set)'}", expected "${slash(cfg.hooksDir)}": run npx git-guard install`);
-    for (const h of Object.keys(HOOKS)) {
-        const file = path.join(root, cfg.hooksDir, h);
-        if (!fs.existsSync(file)) problems.push(`${cfg.hooksDir}/${h} is missing: run npx git-guard install`);
-        else if (!fs.readFileSync(file, 'utf8').includes(MARKER)) problems.push(`${cfg.hooksDir}/${h} is not managed by git-guard`);
-    }
-    if (!git(root, ['remote', 'get-url', cfg.remote]).ok) problems.push(`remote "${cfg.remote}" not found`);
-    if (cfg.behindMain === 'block-shared' && cfg.sharedPaths.length === 0) problems.push('behindMain is "block-shared" but sharedPaths is empty: pushes behind main are only warned about');
-    return problems;
 }

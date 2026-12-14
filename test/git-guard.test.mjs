@@ -198,12 +198,15 @@ describe('agent files', () => {
 });
 
 describe('cli', () => {
-    test('doctor reports a healthy install', () => {
+    test('doctor says "not ready" while setup tasks are open', () => {
         git(mine, 'checkout', '-q', '--', 'git-guard.config.json');
         git(mine, 'reset', '-q');
         git(mine, 'switch', '-q', '-C', 'main', 'origin/main');
         const r = sh(mine, process.execPath, [BIN, 'doctor']);
-        assert.equal(r.code, 0, r.out);
+        assert.equal(r.code, 1, r.out);
+        assert.match(r.out, /✓ hooks/);
+        assert.match(r.out, /✗ agents \(required\)/);
+        assert.match(r.out, /not ready/);
     });
     test('check behind-main exits 1 when it would block', () => {
         const s = branchWith('cli-shared', 'src/shared/cli.ts');
@@ -218,5 +221,157 @@ describe('cli', () => {
         const r = sh(root, process.execPath, [BIN, 'doctor']);
         assert.equal(r.code, 1);
         assert.match(r.out, /"behindMain" must be one of/);
+    });
+});
+
+describe('setup flow on a fresh project (what the AI agent goes through)', () => {
+    let root;
+    const gg = (...args) => sh(root, process.execPath, [BIN, ...args]);
+    const readCfg = () => JSON.parse(fs.readFileSync(path.join(root, 'git-guard.config.json'), 'utf8'));
+    const saveCfg = (patch) => write(root, 'git-guard.config.json', JSON.stringify({ ...readCfg(), ...patch }, null, 2));
+
+    before(() => {
+        root = path.join(tmp, 'fresh');
+        git(tmp, 'init', '-q', '-b', 'main', root); // a project that has never seen git-guard
+        git(root, 'remote', 'add', 'origin', origin);
+        write(root, 'package.json', JSON.stringify({ name: 'fresh', scripts: { typecheck: 'tsc --noEmit', test: 'playwright test' } }, null, 2));
+        write(root, 'tsconfig.json', '{}');
+        write(root, 'playwright.config.ts', 'export default {};');
+        write(root, 'src/core/base.ts', '//');
+        write(root, 'src/features/a/a.ts', '//');
+        write(root, 'CLAUDE.md', '# Our rules\n');
+    });
+
+    test('first run: creates the config, prepare script, hooks and agent rules, and lists project-specific tasks', () => {
+        const r = gg('setup');
+        assert.equal(r.code, 0, r.out);
+        assert.ok(fs.existsSync(path.join(root, 'git-guard.config.json')));
+        assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts.prepare, 'git-guard install || exit 0');
+        assert.equal(git(root, 'config', 'core.hooksPath').out.trim(), '.githooks');
+        assert.match(r.out, /TO DO — for the AI agent/);
+        assert.match(r.out, /language: TypeScript/);
+        assert.match(r.out, /test runner: playwright/);
+        assert.match(r.out, /folders in src\/: src\/core\/ src\/features\//);
+        assert.match(r.out, /Shared code paths .*\n.*\n.*\n {3}ASK THE USER/);
+        assert.match(r.out, /Pre-push checks script .*missing/);
+        assert.match(r.out, /Candidates found in this repo: package.json script: npm run typecheck; the project/);
+        assert.match(r.out, /Affected-tests script/);
+        const claude = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+        assert.ok(claude.startsWith('# Our rules\n'));
+        assert.match(claude, /git-guard setup is not finished/);
+    });
+    test('doctor is "not ready" and a push only reminds (requireSetup off)', () => {
+        assert.equal(gg('doctor').code, 1);
+    });
+    test('a configured script that does not exist is reported as broken', () => {
+        saveCfg({ sharedPaths: ['src/core/', 'src/missing/'], checks: { preCommit: [], prePush: [{ name: 'checks', run: 'node scripts/git-guard/checks.mjs' }] } });
+        const r = gg('setup');
+        assert.match(r.out, /! shared-paths .*not found in the repo: src\/missing\//);
+        assert.match(r.out, /! checks .*scripts\/git-guard\/checks\.mjs does not exist/);
+    });
+    test('affected: an npm script that is not in package.json is broken', () => {
+        saveCfg({ sharedPaths: ['src/core/'], afterMergeCommand: 'npm run test:affected', info: { prePush: [{ name: 'affected', run: 'node scripts/git-guard/affected.mjs --list' }], postMerge: [] } });
+        write(root, 'scripts/git-guard/checks.mjs', 'console.log("✓ ok")');
+        write(root, 'scripts/git-guard/affected.mjs', 'console.log("Run plan:")');
+        const r = gg('setup');
+        assert.match(r.out, /✓ checks/);
+        assert.match(r.out, /! affected .*package\.json has no "test:affected" script/);
+    });
+    test('generate: codeowners needs owners; ci and pr-template are written from the config', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+        pkg.scripts['test:affected'] = 'node scripts/git-guard/affected.mjs';
+        write(root, 'package.json', JSON.stringify(pkg, null, 2));
+        const no = gg('generate', 'codeowners');
+        assert.equal(no.code, 1);
+        assert.match(no.out, /"owners" is empty/);
+        write(root, 'src/core/clients/acme.ts', '//');
+        saveCfg({ owners: ['@org/core'], notShared: ['src/core/clients/'] });
+        assert.equal(gg('generate', 'codeowners').code, 0);
+        const co = fs.readFileSync(path.join(root, '.github/CODEOWNERS'), 'utf8');
+        assert.match(co, /^\/src\/core\/ @org\/core$/m);
+        assert.match(co, /^\/src\/core\/clients\/$/m);
+        assert.equal(gg('generate', 'ci').code, 0);
+        const ci = fs.readFileSync(path.join(root, '.github/workflows/git-guard.yml'), 'utf8');
+        assert.match(ci, /run: npm ci/);
+        assert.match(ci, /run: npx git-guard run checks/);
+        assert.match(ci, /run: npx git-guard run info/);
+        assert.equal(gg('generate', 'pr-template').code, 0);
+        assert.match(fs.readFileSync(path.join(root, '.github/pull_request_template.md'), 'utf8'), /npm run test:affected/);
+        assert.equal(gg('generate', 'pr-template').code, 1, 'does not overwrite an existing template');
+    });
+    test('all tasks done: "Setup finished", the reminder leaves the agent files, doctor is ready', () => {
+        const r = gg('setup');
+        assert.match(r.out, /8 of 8 tasks done\. Setup finished\./, r.out);
+        assert.doesNotMatch(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), /setup is not finished/);
+        assert.equal(gg('doctor').code, 0);
+        const j = JSON.parse(gg('setup', '--json').out);
+        assert.equal(j.finished, true);
+        assert.equal(j.tasks.length, 8);
+    });
+    test('a skipped optional task counts as decided', () => {
+        fs.rmSync(path.join(root, '.github/pull_request_template.md'));
+        assert.doesNotMatch(gg("setup").out, /tasks done\. Setup finished/);
+        saveCfg({ skip: ['pr-template'] });
+        assert.match(gg("setup").out, /tasks done\. Setup finished/);
+    });
+    test('run checks runs checks.prePush', () => {
+        const r = gg('run', 'checks');
+        assert.equal(r.code, 0, r.out);
+        assert.match(r.out, /✓ ok/);
+    });
+});
+
+describe('install never breaks npm install', () => {
+    test('outside a git repo, without a config, and in CI it exits 0', () => {
+        const plain = fs.mkdtempSync(path.join(tmp, 'plain-'));
+        assert.equal(sh(plain, process.execPath, [BIN, 'install']).code, 0);
+        const noCfg = path.join(tmp, 'nocfg');
+        git(tmp, 'init', '-q', noCfg);
+        const r = sh(noCfg, process.execPath, [BIN, 'install']);
+        assert.equal(r.code, 0);
+        assert.match(r.out, /run "npx git-guard setup"/);
+        const ci = spawnSync(process.execPath, [BIN, 'install'], { cwd: noCfg, encoding: 'utf8', env: { ...ENV, CI: 'true' } });
+        assert.equal(ci.status, 0);
+        assert.match(ci.stdout, /CI detected/);
+    });
+    test('hooks use the stable node_modules/<name>/ path when it exists (pnpm, symlinks)', () => {
+        const root = path.join(tmp, 'pnpm');
+        git(tmp, 'init', '-q', root);
+        write(root, 'node_modules/git-guard/bin/git-guard.mjs', '// stand-in');
+        install(root, cfg);
+        assert.match(fs.readFileSync(path.join(root, '.githooks/pre-push'), 'utf8'), /bin="\$\(git rev-parse --show-toplevel\)\/node_modules\/git-guard\/bin\/git-guard\.mjs"/);
+    });
+});
+
+describe('conflicts and requireSetup', () => {
+    test('conflicts lists conflicted files and marks shared code', () => {
+        const root = path.join(tmp, 'conflict');
+        git(tmp, 'clone', '-q', origin, root);
+        write(root, 'git-guard.config.json', JSON.stringify(CONFIG));
+        git(root, 'switch', '-q', '-c', 'a');
+        write(root, 'src/shared/util.ts', 'export const a = 2;\n');
+        git(root, 'commit', '-qam', 'a');
+        git(root, 'switch', '-q', '-c', 'b', 'origin/main');
+        write(root, 'src/shared/util.ts', 'export const a = 3;\n');
+        git(root, 'commit', '-qam', 'b');
+        assert.notEqual(sh(root, 'git', ['-c', 'user.name=T', '-c', 'user.email=t@e.com', 'merge', 'a']).code, 0);
+        const r = sh(root, process.execPath, [BIN, 'conflicts']);
+        assert.equal(r.code, 1);
+        assert.match(r.out, /src\/shared\/util\.ts {3}← shared code/);
+        assert.match(r.out, /Never take one side blindly/);
+        sh(root, 'git', ['merge', '--abort']);
+    });
+    test('requireSetup: true blocks the push until setup is done', () => {
+        const root = path.join(tmp, 'strict');
+        git(tmp, 'clone', '-q', origin, root);
+        write(root, 'git-guard.config.json', JSON.stringify({ ...CONFIG, requireSetup: true }));
+        install(root, normalizeConfig({ ...CONFIG, requireSetup: true }));
+        git(root, 'switch', '-q', '-c', 'feature', 'origin/main');
+        write(root, 'clients/x.json', '{}');
+        git(root, 'add', 'clients/x.json');
+        git(root, 'commit', '-qm', 'x');
+        const r = git(root, 'push', 'origin', 'feature');
+        assert.notEqual(r.code, 0);
+        assert.match(r.out, /push blocked: setup is not finished \(agents\)/);
     });
 });
