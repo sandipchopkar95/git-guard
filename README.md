@@ -8,7 +8,7 @@ No dependencies, Node 20+, Windows / macOS / Linux. No editor plugin: the rules 
 
 Paste this into Claude Code or GitHub Copilot (agent mode) in your project:
 
-> Install git-guard in this repository: run `npm install --save-dev github:sandipchopkar95/git-guard`, then `npx git-guard setup`, and do the tasks it prints, in order. Write every script for this project (read its code first), ask me where a task says ASK THE USER, and rerun `npx git-guard setup` until it says "Setup finished". Then show me what changed.
+> Install git-guard in this repository: run `npm install --save-dev @sandipkmif/git-guard`, then `npx git-guard setup`, and do the tasks it prints, in order. Write every script for this project (read its code first), ask me where a task says ASK THE USER, and rerun `npx git-guard setup` until it says "Setup finished". Then show me what changed.
 
 `git-guard setup` does the generic parts itself and hands the project-specific parts to the agent:
 
@@ -51,7 +51,7 @@ What it does **not** do: resolve merge conflicts for you, or stop someone who ru
 ## Manual setup
 
 ```sh
-npm install --save-dev github:sandipchopkar95/git-guard
+npm install --save-dev @sandipkmif/git-guard
 npx git-guard setup        # rerun after each change until "Setup finished"
 ```
 
@@ -120,7 +120,7 @@ Only the marked block (`<!-- git-guard:start -->` … `<!-- git-guard:end -->`) 
 npm test    # end-to-end tests on throwaway repos: real git push through the hooks, and the full setup flow
 ```
 
-Published on npm as `git-guard`: `npm install --save-dev git-guard`. Or straight from GitHub at a fixed tag: `npm install --save-dev github:sandipchopkar95/git-guard#v0.3.1`.
+Published on npm as `@sandipkmif/git-guard` (the command is still `git-guard`): `npm install --save-dev @sandipkmif/git-guard`. Or straight from GitHub at a fixed tag: `npm install --save-dev github:sandipchopkar95/git-guard#v0.3.2`.
 
 ## License
 
