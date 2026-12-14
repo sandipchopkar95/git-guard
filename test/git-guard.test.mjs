@@ -249,6 +249,9 @@ describe('setup flow on a fresh project (what the AI agent goes through)', () =>
         assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts.prepare, 'git-guard install || exit 0');
         assert.equal(git(root, 'config', 'core.hooksPath').out.trim(), '.githooks');
         assert.match(r.out, /TO DO — for the AI agent/);
+        assert.match(r.out, /Main and protected branches confirmed \[branches, required\] — missing: not confirmed yet/);
+        assert.match(r.out, /ASK THE USER, showing what was detected: \(1\) Which branch do feature branches/);
+        assert.equal(readCfg().branchesConfirmed, false);
         assert.match(r.out, /language: TypeScript/);
         assert.match(r.out, /test runner: playwright/);
         assert.match(r.out, /folders in src\/: src\/core\/ src\/features\//);
@@ -262,6 +265,10 @@ describe('setup flow on a fresh project (what the AI agent goes through)', () =>
     });
     test('doctor is "not ready" and a push only reminds (requireSetup off)', () => {
         assert.equal(gg('doctor').code, 1);
+    });
+    test('the user confirms the branches', () => {
+        saveCfg({ branchesConfirmed: true });
+        assert.match(gg('setup').out, /✓ branches .*main: main; protected: main/);
     });
     test('a configured script that does not exist is reported as broken', () => {
         saveCfg({ sharedPaths: ['src/core/', 'src/missing/'], checks: { preCommit: [], prePush: [{ name: 'checks', run: 'node scripts/git-guard/checks.mjs' }] } });
@@ -301,12 +308,12 @@ describe('setup flow on a fresh project (what the AI agent goes through)', () =>
     });
     test('all tasks done: "Setup finished", the reminder leaves the agent files, doctor is ready', () => {
         const r = gg('setup');
-        assert.match(r.out, /8 of 8 tasks done\. Setup finished\./, r.out);
+        assert.match(r.out, /9 of 9 tasks done\. Setup finished\./, r.out);
         assert.doesNotMatch(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), /setup is not finished/);
         assert.equal(gg('doctor').code, 0);
         const j = JSON.parse(gg('setup', '--json').out);
         assert.equal(j.finished, true);
-        assert.equal(j.tasks.length, 8);
+        assert.equal(j.tasks.length, 9);
     });
     test('a skipped optional task counts as decided', () => {
         fs.rmSync(path.join(root, '.github/pull_request_template.md'));
@@ -373,5 +380,48 @@ describe('conflicts and requireSetup', () => {
         const r = git(root, 'push', 'origin', 'feature');
         assert.notEqual(r.code, 0);
         assert.match(r.out, /push blocked: setup is not finished \(agents\)/);
+    });
+});
+
+describe('branches: not every team merges into main', () => {
+    let root;
+    const gg = (...args) => sh(root, process.execPath, [BIN, ...args]);
+    const readCfg = () => JSON.parse(fs.readFileSync(path.join(root, 'git-guard.config.json'), 'utf8'));
+    const saveCfg = (patch) => write(root, 'git-guard.config.json', JSON.stringify({ ...readCfg(), ...patch }, null, 2));
+
+    before(() => {
+        // A git-flow remote: default branch develop, releases on main.
+        const flow = path.join(tmp, 'flow.git');
+        git(tmp, 'init', '--bare', '-q', '-b', 'develop', flow);
+        const seed = path.join(tmp, 'flow-seed');
+        git(tmp, 'clone', '-q', flow, seed);
+        write(seed, 'src/core/a.ts', '//');
+        git(seed, 'add', '.');
+        git(seed, 'commit', '-qm', 'init');
+        git(seed, 'push', '-q', 'origin', 'HEAD:develop', 'HEAD:main');
+        root = path.join(tmp, 'flow');
+        git(tmp, 'clone', '-q', flow, root);
+    });
+
+    test('setup starts from the remote default branch and asks the user to confirm it', () => {
+        const r = gg('setup');
+        assert.equal(r.code, 0, r.out);
+        assert.equal(readCfg().mainBranch, 'develop');
+        assert.match(r.out, /mainBranch "develop", origin's default branch; to be confirmed/);
+        assert.match(r.out, /origin's default branch is "develop"; branches on origin: develop, main/);
+    });
+    test('a mainBranch that is not on the remote is broken', () => {
+        saveCfg({ mainBranch: 'master', branchesConfirmed: true });
+        assert.match(gg('setup').out, /! branches .*mainBranch "master" is not a branch on origin \(it has: develop, main\)/);
+    });
+    test('protectedBranches accepts patterns: release/* is blocked, a feature branch is not', () => {
+        saveCfg({ mainBranch: 'develop', protectedBranches: ['develop', 'main', 'release/*'], behindMain: 'off' });
+        install(root, normalizeConfig(readCfg()));
+        git(root, 'switch', '-q', '-c', 'release/1.0');
+        const blocked = git(root, 'push', 'origin', 'release/1.0');
+        assert.notEqual(blocked.code, 0);
+        assert.match(blocked.out, /push to release\/1\.0 is blocked\. Push your branch and open a pull request into develop/);
+        git(root, 'switch', '-q', '-c', 'feature/x');
+        assert.equal(git(root, 'push', '-q', 'origin', 'feature/x').code, 0);
     });
 });

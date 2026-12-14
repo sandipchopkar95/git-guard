@@ -8,7 +8,8 @@ export const BEHIND_MAIN_MODES = ['off', 'warn', 'block-shared', 'block'];
 export const DEFAULTS = {
     remote: 'origin',
     mainBranch: 'main',
-    protectedBranches: [],          // empty = [mainBranch]
+    protectedBranches: [],          // empty = [mainBranch]; * allowed, e.g. "release/*"
+    branchesConfirmed: true,        // new configs start false: the setup task "branches" asks which branch PRs merge into and which are protected
     sharedPaths: [],
     notShared: [],
     behindMain: 'block-shared',     // off | warn | block-shared | block
@@ -28,6 +29,8 @@ export const TEMPLATE = {
     $comment: 'git-guard settings. Run `npx git-guard setup` and follow it to fill this in. A path ending in / is a folder; * and ** are allowed.',
     remote: 'origin',
     mainBranch: 'main',
+    protectedBranches: [],
+    branchesConfirmed: false,
     sharedPaths: [],
     notShared: [],
     behindMain: 'block-shared',
@@ -70,6 +73,7 @@ export function normalizeConfig(raw = {}) {
         if (typeof cfg[key] !== 'string') fail(`"${key}" must be a string`);
     }
     for (const key of ['protectedBranches', 'sharedPaths', 'notShared', 'agentFiles', 'owners', 'skip']) stringList(cfg[key], key);
+    if (typeof cfg.branchesConfirmed !== 'boolean') fail('"branchesConfirmed" must be true or false');
     if (typeof cfg.requireSetup !== 'boolean') fail('"requireSetup" must be true or false');
     if (typeof cfg.blockCommitsOnProtected !== 'boolean') fail('"blockCommitsOnProtected" must be true or false');
     if (!BEHIND_MAIN_MODES.includes(cfg.behindMain)) fail(`"behindMain" must be one of ${BEHIND_MAIN_MODES.join(', ')}`);

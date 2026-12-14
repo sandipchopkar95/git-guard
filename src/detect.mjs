@@ -1,6 +1,7 @@
 // What kind of project is this? Facts only, used to write project-specific setup instructions.
 import fs from 'node:fs';
 import path from 'node:path';
+import { git } from './git.mjs';
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'test-results', 'playwright-report', 'reports', 'logs']);
 
@@ -72,4 +73,18 @@ export function describeProject(p) {
         ...(p.folders.src.length ? [`folders in src/: ${p.folders.src.join(' ')}`] : []),
         `CI workflows: ${p.workflows.join(', ') || 'none'}`,
     ];
+}
+
+/**
+ * The remote's branches and its default branch (from <remote>/HEAD, else a common name that exists).
+ * Local refs only: no network. `default` is null when nothing could be found (no fetch yet).
+ */
+export function detectBranches(root, remote) {
+    const r = git(root, ['for-each-ref', '--format=%(refname)', `refs/remotes/${remote}/`]);
+    const prefix = `refs/remotes/${remote}/`;
+    const branches = r.ok ? r.out.split('\n').filter(Boolean).map((b) => b.slice(prefix.length)).filter((b) => b && b !== 'HEAD') : [];
+    const head = git(root, ['symbolic-ref', '--quiet', `refs/remotes/${remote}/HEAD`]).out;
+    const fromHead = head.startsWith(prefix) ? head.slice(prefix.length) : '';
+    const def = fromHead || ['main', 'master', 'develop', 'trunk'].find((b) => branches.includes(b)) || null;
+    return { default: def, branches, fromHead: !!fromHead };
 }

@@ -1,6 +1,6 @@
 {
   "name": "git-guard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Git hooks that keep a shared repo safe for people and AI agents (Claude Code, GitHub Copilot, …): no push to main, checks before push, push blocked when a branch behind main changes shared code, merge reminders and agent rules.",
   "repository": {
     "type": "git",

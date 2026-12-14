@@ -15,6 +15,7 @@ Paste this into Claude Code or GitHub Copilot (agent mode) in your project:
 | Task | Level | Who does it |
 |---|---|---|
 | `hooks`: install the git hooks | required | git-guard |
+| `branches`: which branch pull requests merge into (`main`, `master`, `develop`, …) and which nobody pushes to | required | git-guard starts from the remote's default branch; agent **asks you** to confirm |
 | `agents`: git rules in `CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md` | required | git-guard |
 | `shared-paths`: which folders are shared code | required | agent proposes from the code, **asks you**, writes the config |
 | `checks`: a fast checks script for **this** project (typecheck, lint, the project's own guards) | required | agent writes it (or reuses an existing script), runs it once |
@@ -35,7 +36,7 @@ The project-specific scripts live in the project (for example `scripts/git-guard
 
 | When | What happens |
 |---|---|
-| `git push` to `main` (or any protected branch) | **Blocked**: push a branch and open a pull request |
+| `git push` to `mainBranch` or any of `protectedBranches` | **Blocked**: push a branch and open a pull request |
 | `git push` from a branch **behind `origin/main` that changes shared code** | **Blocked**, with the shared files listed and the fix: merge main, run the affected tests, push again |
 | `git push` from a branch behind main that changes only non-shared code | Allowed, with a warning |
 | `git push` | `checks.prePush` run (a failure blocks the push), then `info.prePush` (information only, e.g. the affected-tests plan) |
@@ -64,7 +65,8 @@ A project that already has hooks in `.githooks/`: move what they do into `checks
 {
   "remote": "origin",
   "mainBranch": "main",
-  "protectedBranches": [],             // empty = [mainBranch]
+  "protectedBranches": [],             // empty = [mainBranch]; * allowed: ["develop", "main", "release/*"]
+  "branchesConfirmed": true,           // setup asks you about the branches until this is true
   "sharedPaths": ["src/core/", "src/*/steps/", "package.json"],
   "notShared": ["src/core/clients/"],  // exceptions inside sharedPaths
   "behindMain": "block-shared",        // off | warn | block-shared | block
@@ -118,4 +120,4 @@ Only the marked block (`<!-- git-guard:start -->` … `<!-- git-guard:end -->`) 
 npm test    # end-to-end tests on throwaway repos: real git push through the hooks, and the full setup flow
 ```
 
-Published on npm as `git-guard`: `npm install --save-dev git-guard`. Or straight from GitHub at a fixed tag: `npm install --save-dev github:sandipchopkar95/git-guard#v0.2.0`.
+Published on npm as `git-guard`: `npm install --save-dev git-guard`. Or straight from GitHub at a fixed tag: `npm install --save-dev github:sandipchopkar95/git-guard#v0.3.0`.

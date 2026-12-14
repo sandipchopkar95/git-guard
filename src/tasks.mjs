@@ -7,15 +7,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { rulesBlock } from './agents.mjs';
 import { git } from './git.mjs';
+import { detectBranches } from './detect.mjs';
 import { MARKER } from './install.mjs';
 
-export const TASK_IDS = ['hooks', 'shared-paths', 'checks', 'affected', 'agents', 'ci', 'codeowners', 'pr-template'];
+export const TASK_IDS = ['hooks', 'branches', 'shared-paths', 'checks', 'affected', 'agents', 'ci', 'codeowners', 'pr-template'];
 const LEVEL = {
-    hooks: 'required', 'shared-paths': 'required', checks: 'required', agents: 'required',
+    hooks: 'required', branches: 'required', 'shared-paths': 'required', checks: 'required', agents: 'required',
     affected: 'recommended', ci: 'recommended', codeowners: 'optional', 'pr-template': 'optional',
 };
 const TITLE = {
     hooks: 'Git hooks installed',
+    branches: 'Main and protected branches confirmed',
     'shared-paths': 'Shared code paths in git-guard.config.json',
     checks: 'Pre-push checks script (project-specific)',
     affected: 'Affected-tests script (project-specific)',
@@ -59,6 +61,16 @@ export function taskStatus(root, cfg, project, id) {
                 return !fs.existsSync(f) || !fs.readFileSync(f, 'utf8').includes(MARKER);
             });
             return bad.length ? { status: 'missing', detail: `missing or not git-guard's: ${bad.join(', ')}` } : { status: 'done', detail: `${want}/` };
+        }
+        case 'branches': {
+            const b = detectBranches(root, cfg.remote);
+            // Only checkable once the remote has been fetched; a brand-new repo has no remote branches yet.
+            if (b.branches.length && !b.branches.includes(cfg.mainBranch)) {
+                return { status: 'broken', detail: `mainBranch "${cfg.mainBranch}" is not a branch on ${cfg.remote} (it has: ${b.branches.slice(0, 10).join(', ')})` };
+            }
+            const summary = `main: ${cfg.mainBranch}; protected: ${cfg.protectedBranches.join(', ')}`;
+            if (!cfg.branchesConfirmed) return { status: 'missing', detail: `not confirmed yet (${summary}${b.default ? `; ${cfg.remote}'s default branch: ${b.default}` : ''})` };
+            return { status: 'done', detail: summary };
         }
         case 'shared-paths': {
             if (!cfg.sharedPaths.length) return { status: 'missing', detail: 'sharedPaths is empty' };
@@ -118,12 +130,23 @@ export function pendingAll(tasks) {
 // ---------------------------------------------------------------------------------------------------------------
 // What to do for each task that is not done. Written for an AI agent; a person can follow it the same way.
 
-export function instructions(id, cfg, project) {
+export function instructions(id, cfg, project, root = process.cwd()) {
     const r = project.runScript;
     const main = `${cfg.remote}/${cfg.mainBranch}`;
     switch (id) {
         case 'hooks':
             return ['Run: npx git-guard install', 'If it refuses because hooks it did not write exist: read them, move what they do into "checks" / "info" in git-guard.config.json, then run: npx git-guard install --force'];
+        case 'branches': {
+            const b = detectBranches(root, cfg.remote);
+            const listed = b.branches.length ? b.branches.slice(0, 20).join(', ') + (b.branches.length > 20 ? ', …' : '') : '(none fetched yet: run git fetch first)';
+            return [
+                `Detected: ${cfg.remote}'s default branch is ${b.default ? `"${b.default}"${b.fromHead ? '' : ' (guessed from the branch names)'}` : 'unknown'}; branches on ${cfg.remote}: ${listed}. Confirm with: git remote show ${cfg.remote}`,
+                'Teams differ: GitHub flow merges pull requests into main (or master); git-flow merges feature branches into develop and only releases into main.',
+                'ASK THE USER, showing what was detected: (1) Which branch do feature branches / pull requests merge into? (2) Which branches must nobody push to directly? (for example main and develop; * is allowed, e.g. "release/*").',
+                'Write the answers into git-guard.config.json: "mainBranch" = answer 1 (the behind-main check and merge advice compare against it), "protectedBranches" = answer 2 (empty means [mainBranch]), and "branchesConfirmed": true.',
+                'Then run: npx git-guard agents (the rules block names these branches).',
+            ];
+        }
         case 'shared-paths':
             return [
                 'Find the code that many parts of this project depend on: base classes, helpers, fixtures, config, shared steps or components — code where one change can break other people\'s work.',

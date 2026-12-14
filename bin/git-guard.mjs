@@ -6,7 +6,7 @@ import { writeAgentFiles } from '../src/agents.mjs';
 import { checkBehindMain } from '../src/behind-main.mjs';
 import { runCommands } from '../src/commands.mjs';
 import { CONFIG_FILE, configPath, loadConfig, TEMPLATE } from '../src/config.mjs';
-import { describeProject, detectProject } from '../src/detect.mjs';
+import { describeProject, detectBranches, detectProject } from '../src/detect.mjs';
 import { generateCi, generateCodeowners, generatePrTemplate } from '../src/generate.mjs';
 import { git, repoRoot } from '../src/git.mjs';
 import { conflicts, postMerge, preCommit, prePush, setupPending } from '../src/hooks.mjs';
@@ -52,8 +52,11 @@ function addPrepareScript(root) {
 function setup(root, json) {
     const notes = [];
     if (!fs.existsSync(configPath(root))) {
-        fs.writeFileSync(configPath(root), `${JSON.stringify(TEMPLATE, null, 2)}\n`);
-        notes.push(`created ${CONFIG_FILE}`);
+        // Start from the remote's real default branch (main, master, develop, …); the "branches" task has the user confirm it.
+        const detected = detectBranches(root, TEMPLATE.remote).default;
+        const fresh = { ...TEMPLATE, mainBranch: detected ?? TEMPLATE.mainBranch };
+        fs.writeFileSync(configPath(root), `${JSON.stringify(fresh, null, 2)}\n`);
+        notes.push(`created ${CONFIG_FILE} (mainBranch "${fresh.mainBranch}"${detected ? `, ${TEMPLATE.remote}'s default branch` : ', a guess: no remote branches found'}; to be confirmed)`);
     }
     const prep = addPrepareScript(root);
     if (prep) notes.push(prep);
@@ -75,7 +78,7 @@ function setup(root, json) {
             finished,
             notes,
             project: describeProject(project),
-            tasks: tasks.map((t) => ({ ...t, instructions: t.status === 'done' || t.status === 'skipped' ? [] : instructions(t.id, cfg, project) })),
+            tasks: tasks.map((t) => ({ ...t, instructions: t.status === 'done' || t.status === 'skipped' ? [] : instructions(t.id, cfg, project, root) })),
         }, null, 2));
         return 0;
     }
@@ -106,7 +109,7 @@ function setup(root, json) {
     );
     open.forEach((t, i) => {
         out.push('', `${i + 1}. ${t.title} [${t.id}, ${t.level}] — ${t.status}: ${t.detail}`);
-        for (const line of instructions(t.id, cfg, project)) out.push(`   ${line}`);
+        for (const line of instructions(t.id, cfg, project, root)) out.push(`   ${line}`);
     });
     console.log(out.join('\n'));
     return 0;

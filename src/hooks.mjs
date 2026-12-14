@@ -5,8 +5,11 @@ import { checkBehindMain } from './behind-main.mjs';
 import { runCommands } from './commands.mjs';
 import { changedFiles, currentBranch, git } from './git.mjs';
 import { detectProject } from './detect.mjs';
-import { isShared } from './paths.mjs';
+import { isShared, matchPath } from './paths.mjs';
 import { allTasks, pendingRequired } from './tasks.mjs';
+
+/** Is this branch name protected? protectedBranches may use * (e.g. "release/*"). */
+export const isProtected = (branch, cfg) => cfg.protectedBranches.some((p) => matchPath(branch, p));
 
 const say = (line) => console.log(`git-guard: ${line}`);
 const shout = (line) => console.error(`✗ git-guard: ${line}`);
@@ -33,11 +36,10 @@ function setupReminder(pending) {
 /** pre-push: stdin lines are "<local ref> <local sha> <remote ref> <remote sha>". */
 export function prePush(root, cfg, input) {
     const refs = input.split('\n').map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 4);
-    const protectedRefs = cfg.protectedBranches.map((b) => `refs/heads/${b}`);
-
     for (const [, , remoteRef] of refs) {
-        if (protectedRefs.includes(remoteRef)) {
-            shout(`push to ${remoteRef.replace('refs/heads/', '')} is blocked. Push your branch and open a pull request.`);
+        const branch = remoteRef.startsWith('refs/heads/') ? remoteRef.slice('refs/heads/'.length) : null;
+        if (branch && isProtected(branch, cfg)) {
+            shout(`push to ${branch} is blocked. Push your branch and open a pull request into ${cfg.mainBranch}.`);
             return 1;
         }
     }
@@ -74,7 +76,7 @@ export function prePush(root, cfg, input) {
 export function preCommit(root, cfg) {
     if (cfg.blockCommitsOnProtected) {
         const branch = currentBranch(root);
-        if (branch && cfg.protectedBranches.includes(branch)) {
+        if (branch && isProtected(branch, cfg)) {
             shout(`commit on ${branch} is blocked. Create a branch first: git switch -c <name>`);
             return 1;
         }
