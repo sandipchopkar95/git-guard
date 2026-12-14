@@ -1,0 +1,32 @@
+{
+  "$comment": "git-guard settings for the Artifi client-wise Playwright framework: copy to git-guard.config.json in that repo. Replaces .githooks/pre-push and scripts/check-behind-main.mjs; scripts/git-checks.mjs stays (it is the prePush check).",
+  "remote": "origin",
+  "mainBranch": "main",
+  "sharedPaths": [
+    "src/pages/",
+    "src/tests/steps/",
+    "src/tests/support/",
+    "src/config/",
+    "src/fixtures/",
+    "src/utils/"
+  ],
+  "notShared": [
+    "src/pages/clients/"
+  ],
+  "behindMain": "block-shared",
+  "blockCommitsOnProtected": true,
+  "checks": {
+    "preCommit": [],
+    "prePush": [
+      { "name": "typecheck + structure guard", "run": "node scripts/git-checks.mjs" }
+    ]
+  },
+  "info": {
+    "prePush": [
+      { "name": "tests this change affects (run them before the pull request is merged: npm run test:affected)", "run": "node scripts/affected-clients.mjs --list --no-fetch" }
+    ],
+    "postMerge": []
+  },
+  "afterMergeCommand": "npm run test:affected",
+  "agentFiles": ["CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md"]
+}

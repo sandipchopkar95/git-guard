@@ -1,0 +1,31 @@
+{
+  "name": "git-guard",
+  "version": "0.1.0",
+  "description": "Git hooks that keep a shared repo safe for people and AI agents (Claude Code, GitHub Copilot, …): no push to main, checks before push, push blocked when a branch behind main changes shared code, merge reminders and agent rules.",
+  "type": "module",
+  "bin": {
+    "git-guard": "bin/git-guard.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "git",
+    "hooks",
+    "pre-push",
+    "monorepo",
+    "shared-code",
+    "ai-agents",
+    "claude-code",
+    "copilot"
+  ],
+  "license": "UNLICENSED"
+}
