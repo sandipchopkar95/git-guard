@@ -120,4 +120,8 @@ Only the marked block (`<!-- git-guard:start -->` … `<!-- git-guard:end -->`) 
 npm test    # end-to-end tests on throwaway repos: real git push through the hooks, and the full setup flow
 ```
 
-Published on npm as `git-guard`: `npm install --save-dev git-guard`. Or straight from GitHub at a fixed tag: `npm install --save-dev github:sandipchopkar95/git-guard#v0.3.0`.
+Published on npm as `git-guard`: `npm install --save-dev git-guard`. Or straight from GitHub at a fixed tag: `npm install --save-dev github:sandipchopkar95/git-guard#v0.3.1`.
+
+## License
+
+MIT
