@@ -1,6 +1,6 @@
 {
-  "name": "@sandipkmif/git-guard",
-  "version": "0.3.2",
+  "name": "git-guardrails",
+  "version": "0.3.3",
   "description": "Git hooks that keep a shared repo safe for people and AI agents (Claude Code, GitHub Copilot, …): no push to main, checks before push, push blocked when a branch behind main changes shared code, merge reminders and agent rules.",
   "repository": {
     "type": "git",

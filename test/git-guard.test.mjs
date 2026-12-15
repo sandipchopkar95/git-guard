@@ -344,9 +344,9 @@ describe('install never breaks npm install', () => {
     test('hooks use the stable node_modules/<name>/ path when it exists (pnpm, symlinks)', () => {
         const root = path.join(tmp, 'pnpm');
         git(tmp, 'init', '-q', root);
-        write(root, 'node_modules/@sandipkmif/git-guard/bin/git-guard.mjs', '// stand-in');
+        write(root, 'node_modules/git-guardrails/bin/git-guard.mjs', '// stand-in');
         install(root, cfg);
-        assert.match(fs.readFileSync(path.join(root, '.githooks/pre-push'), 'utf8'), /bin="\$\(git rev-parse --show-toplevel\)\/node_modules\/@sandipkmif\/git-guard\/bin\/git-guard\.mjs"/);
+        assert.match(fs.readFileSync(path.join(root, '.githooks/pre-push'), 'utf8'), /bin="\$\(git rev-parse --show-toplevel\)\/node_modules\/git-guardrails\/bin\/git-guard\.mjs"/);
     });
 });
 
