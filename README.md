@@ -122,6 +122,8 @@ npm test    # end-to-end tests on throwaway repos: real git push through the hoo
 
 Published on npm as `git-guardrails` (the command is still `git-guard`): `npm install --save-dev git-guardrails`. Or straight from GitHub at a fixed tag: `npm install --save-dev github:sandipchopkar95/git-guard#v0.3.3`.
 
+Up to v0.3.2 the package was `@sandipkmif/git-guard`, which is now deprecated. To switch: `npm uninstall @sandipkmif/git-guard`, `npm install --save-dev git-guardrails`, then `npx git-guard setup` to rewrite the hooks in `.githooks/`, and commit them.
+
 ## License
 
 MIT
